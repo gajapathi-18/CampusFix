@@ -1,0 +1,66 @@
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-campusfix}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - campusfix_mysql:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mysqladmin ping --host=127.0.0.1 --user=root --password=\"$$MYSQL_ROOT_PASSWORD\" --silent"
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./Backend
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      CAMPUSFIX_DB_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-campusfix}"
+      CAMPUSFIX_DB_USERNAME: ${MYSQL_USER:?Set MYSQL_USER in .env}
+      CAMPUSFIX_DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      CAMPUSFIX_FRONTEND_ORIGIN: ${CAMPUSFIX_FRONTEND_ORIGIN:-http://localhost:8088}
+      CAMPUSFIX_PUBLIC_REGISTRATION_ENABLED: ${CAMPUSFIX_PUBLIC_REGISTRATION_ENABLED:-false}
+      CAMPUSFIX_REGISTRATION_ALLOWED_DOMAINS: ${CAMPUSFIX_REGISTRATION_ALLOWED_DOMAINS:-}
+      CAMPUSFIX_BOOTSTRAP_ADMIN_ENABLED: ${CAMPUSFIX_BOOTSTRAP_ADMIN_ENABLED:-false}
+      CAMPUSFIX_BOOTSTRAP_ADMIN_NAME: ${CAMPUSFIX_BOOTSTRAP_ADMIN_NAME:-CampusFix Admin}
+      CAMPUSFIX_BOOTSTRAP_ADMIN_EMAIL: ${CAMPUSFIX_BOOTSTRAP_ADMIN_EMAIL:-}
+      CAMPUSFIX_BOOTSTRAP_ADMIN_PASSWORD: ${CAMPUSFIX_BOOTSTRAP_ADMIN_PASSWORD:-}
+      CAMPUSFIX_ADMIN_PASSWORD_RESET_ENABLED: ${CAMPUSFIX_ADMIN_PASSWORD_RESET_ENABLED:-false}
+      CAMPUSFIX_ADMIN_PASSWORD_RESET_EMAIL: ${CAMPUSFIX_ADMIN_PASSWORD_RESET_EMAIL:-}
+      CAMPUSFIX_ADMIN_PASSWORD_RESET_PASSWORD: ${CAMPUSFIX_ADMIN_PASSWORD_RESET_PASSWORD:-}
+      CAMPUSFIX_ESCALATION_HOURS: ${CAMPUSFIX_ESCALATION_HOURS:-24}
+      CAMPUSFIX_AUTO_ASSIGN_ENABLED: ${CAMPUSFIX_AUTO_ASSIGN_ENABLED:-true}
+      CAMPUSFIX_AUTO_ASSIGN_MAX_ACTIVE_TASKS: ${CAMPUSFIX_AUTO_ASSIGN_MAX_ACTIVE_TASKS:-10}
+      CAMPUSFIX_COOKIE_SECURE: ${CAMPUSFIX_COOKIE_SECURE:-false}
+      SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE: 5MB
+      SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE: 16MB
+    expose:
+      - "8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    ports:
+      - "${CAMPUSFIX_HTTP_PORT:-8088}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  campusfix_mysql:
